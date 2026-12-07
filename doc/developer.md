@@ -365,6 +365,14 @@ dated. Install them the same way as a release: extract, then **Load unpacked**.
 
 ### Chrome Web Store
 
+Live listing:
+<https://chromewebstore.google.com/detail/markdown-marp-reader/noegojfalclfdoieleekopcbeogmkafg>
+(extension ID `noegojfalclfdoieleekopcbeogmkafg`, used in the store URL only —
+nothing in the code depends on it).
+
+The steps below create the item from scratch; for a new version, bump the
+version (see above), run `npm run package`, and jump to step 6.
+
 1. Register as a developer in the
    [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole)
    (one-time fee).
@@ -376,11 +384,107 @@ dated. Install them the same way as a release: extract, then **Load unpacked**.
    permission, and there are none here.
 5. Visibility: **Unlisted** is a good default for a personal tool; **Public**
    requires review (usually hours to a few days).
-6. After approval, future versions use the same item → **Upload new package** →
-   submit for review.
+6. After approval, every later version is uploaded and submitted by
+   `release.yml`; the dashboard's **Upload new package** button is only a
+   fallback.
 
-Store credentials are not in this repository, and the release workflow does not
-upload to the store — that remains a manual step.
+Store credentials are never in this repository. They live in GitHub Actions
+secrets, and the release workflow submits the zip to the store automatically —
+the setup for that is the next section.
+
+#### Automated store releases
+
+`release.yml` runs on a `v*.*.*` tag (or a manual dispatch) and, after the
+GitHub Release is created, runs `scripts/publish-store.mjs` against the Chrome
+Web Store API v2:
+`POST /upload/v2/publishers/<publisher>/items/<item>:upload`, then
+`POST /v2/publishers/<publisher>/items/<item>:publish`. Nightlies run in
+`nightly.yml` and never touch the store. Nothing is uploaded when the CWS
+secrets are absent — the job prints a notice and the release continues.
+
+Configure either of these two credential shapes as **repository secrets**:
+
+| Secret                     | Notes                                                                                                                              |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `CWS_SERVICE_ACCOUNT_JSON` | **Preferred.** Full service-account key JSON, or a path to it. No refresh token, so nothing silently expires after 7 days.         |
+| `CWS_PUBLISHER_ID`         | Publisher ID from the Developer Dashboard → **Publisher → Settings**. Required either way; also accepted as a repository variable. |
+| `CWS_CLIENT_ID`            | Alternative to the service account: OAuth client ID.                                                                               |
+| `CWS_CLIENT_SECRET`        | OAuth client secret.                                                                                                               |
+| `CWS_REFRESH_TOKEN`        | Refresh token for the `https://www.googleapis.com/auth/chromewebstore` scope.                                                      |
+| `CWS_ITEM_ID`              | Optional repository **variable**; defaults to this extension's store ID.                                                           |
+
+Service account (recommended for CI):
+
+1. In Google Cloud Console, create/select a project and enable the
+   **Chrome Web Store API**.
+2. Create a service account (no IAM roles needed) and a JSON key for it.
+3. In the Developer Dashboard, under **Account**, add the service account's
+   e-mail address. Only one service account can be attached to a publisher.
+4. Store the key JSON as `CWS_SERVICE_ACCOUNT_JSON` and the publisher ID as
+   `CWS_PUBLISHER_ID`. No OAuth consent screen is involved on this path, and
+   nothing expires on a timer.
+
+OAuth refresh token (fine for a personal account):
+
+1. Enable the Chrome Web Store API in the same Google Cloud project.
+2. OAuth consent screen → External; add the publishing Google account as a test
+   user. Publish the app before relying on this in CI: refresh tokens issued
+   while the consent screen is in **Testing** expire after 7 days.
+3. OAuth client ID → **Web application**, redirect URI
+   `https://developers.google.com/oauthplayground`.
+4. In the [OAuth 2.0 Playground](https://developers.google.com/oauthplayground),
+   use your own credentials, authorize
+   `https://www.googleapis.com/auth/chromewebstore`, then exchange it for a
+   refresh token.
+5. Store client ID, client secret and refresh token as the three secrets above.
+
+#### Without API credentials (manual publish)
+
+There is no way around a Google Cloud project for programmatic publishing: API
+credentials can only come from one, and the Chrome Web Store API itself is free
+(no billing account or charge is involved in calling it). Until a project and
+the secrets exist, publishing stays manual, and **that is fine** — the release
+pipeline behaves exactly as before:
+
+1. Open the GitHub Release and download `markdown-marp-reader-<version>.zip`.
+2. Developer Dashboard → your item → **Upload new package** → pick the zip →
+   **Submit for review**.
+
+The `store` job prints that checklist into the run summary so it is not
+forgotten. Adding the secrets later requires no code or workflow change: the
+next release starts publishing automatically.
+
+Behaviour worth knowing:
+
+- **Idempotent.** Before uploading, the script calls `:fetchStatus`. If
+  `package.json`'s version is already published or already awaiting review, it
+  exits 0 without touching the store, so re-running a release is safe.
+- **Version bump is mandatory.** The store rejects an upload whose manifest
+  version it already has; `crxVersion` in the API response is compared with
+  `package.json` and a mismatch fails the job.
+- **Review is asynchronous.** `:publish` returns `SUBMITTED_FOR_REVIEW`; Google
+  then spends hours to days reviewing. The GitHub Release therefore exists
+  before the store listing shows the new version.
+- **Visibility is whatever the dashboard has.** Switching _Unlisted_ ↔ _Public_
+  in the dashboard requires publishing manually once before the API accepts
+  publishes again.
+- **Policy problems fail loudly.** A taken-down item aborts the job; warnings in
+  the publish response are mirrored as `::warning::` annotations and in the job
+  summary.
+- The job uses `permissions: contents: read` and checks out the released tag, so
+  the version it uploads matches the release. Add a `chrome-web-store`
+  [environment](https://docs.github.com/actions/deployment/environments) with
+  required reviewers if you want a human in the loop before Google gets the zip.
+- A publish rejected because a submission is already in review is downgraded to
+  a warning, so a re-run does not turn the release red.
+
+Local helpers:
+
+```sh
+npm run store:status    # print the item state (published / submitted version)
+npm run store:publish -- --dry-run   # check everything, stop before the upload
+npm run store:publish                # upload + submit what package.json says
+```
 
 ## 8. CI / PR gate
 
@@ -434,16 +538,20 @@ job names exactly.
 
 ## 9. Troubleshooting
 
-| Symptom                                         | Cause / fix                                                                                                          |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| Service-worker timeout in `npm run e2e`         | Branded Chrome ≥ 137 cannot `--load-extension`. Run `npm run e2e:chrome` or set `CHROME_PATH` to Chrome for Testing. |
-| `npm ci` crashes with `edgesOut`                | Old npm (10.9.x) arborist bug. `npm install -g npm@latest`.                                                          |
-| Images show as broken, notice appears           | You opened a single file instead of its folder. Use **Open folder** so sibling assets are readable.                  |
-| `validate` complains the version does not match | Bump both `package.json` and `src/extension/manifest.json`.                                                          |
-| `viewer.js` ~4 MB                               | The `stub-mathjax` / `single-katex` esbuild plugins are not active; check `scripts/build.mjs`.                       |
-| Math renders but fonts look wrong               | `dist/vendor/katex/` is missing; rebuild instead of copying `viewer.js` alone.                                       |
-| Viewer tab shows stale code after a build       | Reload the extension card in `chrome://extensions`, then refresh the viewer tab.                                     |
-| Prettier fails on Windows line endings          | `format:check` runs on Linux CI only; keep files LF locally (`git config core.autocrlf false`).                      |
+| Symptom                                         | Cause / fix                                                                                                                      |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Service-worker timeout in `npm run e2e`         | Branded Chrome ≥ 137 cannot `--load-extension`. Run `npm run e2e:chrome` or set `CHROME_PATH` to Chrome for Testing.             |
+| `npm ci` crashes with `edgesOut`                | Old npm (10.9.x) arborist bug. `npm install -g npm@latest`.                                                                      |
+| Images show as broken, notice appears           | You opened a single file instead of its folder. Use **Open folder** so sibling assets are readable.                              |
+| `validate` complains the version does not match | Bump both `package.json` and `src/extension/manifest.json`.                                                                      |
+| `viewer.js` ~4 MB                               | The `stub-mathjax` / `single-katex` esbuild plugins are not active; check `scripts/build.mjs`.                                   |
+| Math renders but fonts look wrong               | `dist/vendor/katex/` is missing; rebuild instead of copying `viewer.js` alone.                                                   |
+| Viewer tab shows stale code after a build       | Reload the extension card in `chrome://extensions`, then refresh the viewer tab.                                                 |
+| Prettier fails on Windows line endings          | `format:check` runs on Linux CI only; keep files LF locally (`git config core.autocrlf false`).                                  |
+| Store upload fails: "version … already exists"  | The store keeps the previous upload. Bump `package.json` + manifest and re-run.                                                  |
+| Store job skipped with a notice                 | No `CWS_*` secrets in the repository. See §7 "Automated store releases".                                                         |
+| `invalid_grant` refreshing the access token     | The OAuth consent screen is in **Testing**, so the refresh token expired after 7 days. Publish the app or use a service account. |
+| Store job fails: "pending review"               | A previous submission is still being reviewed. Wait, or run `:cancelSubmission` in the API playground, then re-run.              |
 
 ## 10. Security model (why there are no permissions)
 
@@ -457,3 +565,35 @@ job names exactly.
 - The extension CSP is `script-src 'self'; object-src 'self'`, and
   `npm run validate` fails if it is relaxed or if remote scripts/styles appear.
 - No telemetry, analytics or remote code. Rendering is fully offline.
+
+## 11. Design note: opening `.md` from the address bar
+
+The most common feature request is "let a `file:///…/notes.md` URL — or a `.md`
+file double-clicked in my file manager — open in the reader". It cannot be done
+from the extension alone, and this is a platform limit rather than a missing
+implementation:
+
+- Chrome extensions cannot register as the default handler for a MIME type or
+  the `file:` scheme. Chrome Apps had a `file_handlers` manifest key; Chrome
+  Apps are gone, and extensions never had it. Firefox's
+  `navigator.registerContentHandler` only covers web schemes.
+- A navigation the user starts is not visible to the extension. MV3 has no
+  blocking `webRequest`, and `declarativeNetRequest` only sees requests that
+  travel through the network stack — a `file:` document is read straight from
+  disk, so nothing can redirect it to `viewer.html`.
+- `chrome.action.onClicked`, the omnibox and context menus all fire only after
+  the user has asked the extension to do something. They are not page-load
+  hooks.
+
+Options, if the feature is ever wanted, and what each would cost:
+
+| Approach                                                           | Handles                              | Cost                                                                                                                                                                                                            |
+| ------------------------------------------------------------------ | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `chrome.omnibox` keyword (`md <path>`)                             | local paths typed in the address bar | Needs `file:///*` host permission **and** the user enabling _Allow access to file URLs_. A fetched `file:` URL yields the Markdown text but no directory listing, so sibling images still need **Open folder**. |
+| `declarativeNetRequest` redirect of `*://*/*.md` to the viewer     | Markdown links on the web            | Host permissions to fetch the document, plus `web_accessible_resources` for the viewer page. Breaks the zero-permission claim, the privacy section and the store listing description.                           |
+| Content script that renders `text/markdown` pages in place         | remote Markdown                      | Host permissions on every site, a second rendering path to keep in sync, and the "Read and change all your data" install warning.                                                                               |
+| Native host / OS file association launching `chrome-extension://…` | true "default app" behaviour         | Installer, code signing, per-OS packaging — out of scope for a zero-install offline extension.                                                                                                                  |
+
+Anything that changes the permission set must update the manifest, section 10
+(security model) and the README privacy section in the same change, or the
+stated "zero permissions" promise becomes false.

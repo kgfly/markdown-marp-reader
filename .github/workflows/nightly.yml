@@ -7,6 +7,9 @@ name: Nightly
 #
 # Nightly builds are development snapshots: the manifest keeps the current
 # package.json version, only the zip filename carries the nightly date.
+#
+# Nightlies are never uploaded to the Chrome Web Store — only release.yml
+# submits to the store, so users never receive a development snapshot.
 
 on:
   schedule:

@@ -8,8 +8,10 @@ name: Release
 # tag the selected default-branch commit as v<package.json version>. The tag is
 # created only after the build gate passes. Existing tags are never moved.
 #
-# Publishing the zip to the Chrome Web Store is a manual step -- it needs store
-# credentials, see doc/developer.md "Publishing".
+# The same zip is then submitted to the Chrome Web Store through the Web Store
+# API v2 (scripts/publish-store.mjs), so a store release needs no manual upload.
+# That step is skipped with a notice when the CWS_* secrets are not configured;
+# nightlies use nightly.yml and never touch the store.
 
 on:
   push:
@@ -20,6 +22,11 @@ on:
         description: 'Tag to release (vX.Y.Z). Leave empty to create v<package.json version>.'
         required: false
         type: string
+      store:
+        description: 'Submit this release to the Chrome Web Store (needs the CWS_* secrets).'
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -151,8 +158,8 @@ jobs:
 
       # Free, GitHub-native supply-chain provenance. Verify with:
       #   gh attestation verify <file> -R kgfly/markdown-marp-reader
-      # This is not Chrome Web Store signing; the zip is still uploaded to the
-      # store manually.
+      # This is not Chrome Web Store signing; the store upload happens in the
+      # store job below, through the Web Store API.
       - name: Generate build provenance attestations
         uses: actions/attest-build-provenance@v4
         with:
@@ -186,7 +193,11 @@ jobs:
           body: |
             ## Install
 
-            Download `markdown-marp-reader-${{ needs.meta.outputs.version }}.zip`,
+            **Chrome Web Store (recommended, installs updates automatically):**
+            <https://chromewebstore.google.com/detail/markdown-marp-reader/noegojfalclfdoieleekopcbeogmkafg>
+
+            Or install the zip from this release:
+            download `markdown-marp-reader-${{ needs.meta.outputs.version }}.zip`,
             extract it into a folder you will keep, then open
             `chrome://extensions` → enable **Developer mode** → **Load unpacked**
             and select that folder. Chrome needs a folder, not a zip.
@@ -198,3 +209,98 @@ jobs:
             ```sh
             gh attestation verify <file> -R ${{ github.repository }}
             ```
+
+  store:
+    name: Submit to Chrome Web Store
+    needs: [meta, package, publish]
+    # Official releases only: nightlies live in nightly.yml. A manual run can
+    # opt out with the `store` input.
+    if: github.event_name != 'workflow_dispatch' || inputs.store
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # Check out the released tag, so package.json carries the released
+      # version (the script refuses an upload whose manifest version differs).
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: extension-zip
+          path: artifact
+
+      - name: Stage the zip
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          find artifact -type f -name '*.zip' -exec mv -t release/ {} +
+          ls -l release
+
+      # The secrets cannot be tested directly in a step `if`, so probe them
+      # once and let the upload step decide. A fork or a fresh clone therefore
+      # releases fine, it just skips the store.
+      - name: Check store credentials
+        id: creds
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.CWS_SERVICE_ACCOUNT_JSON }}
+          CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID || vars.CWS_PUBLISHER_ID }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SERVICE_ACCOUNT" ] && [ -z "$CLIENT_ID" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No Chrome Web Store credentials; skipping the store upload. Upload release/markdown-marp-reader-${VERSION}.zip by hand in the Developer Dashboard."
+            {
+              echo '### Chrome Web Store: manual upload needed'
+              echo
+              echo "No API credentials are configured, so this release was **not** submitted to the store."
+              echo
+              echo "- Upload \`markdown-marp-reader-${VERSION}.zip\` (attached to this GitHub Release) in the"
+              echo '  [Developer Dashboard](https://chrome.google.com/webstore/devconsole) → **Upload new package**.'
+              echo '- To automate it next time, see `doc/developer.md` → *Publishing → Chrome Web Store → Automated store releases*.'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ -z "$PUBLISHER_ID" ]; then
+            echo "::error::Store credentials are set but CWS_PUBLISHER_ID is missing."
+            exit 1
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload and submit
+        if: steps.creds.outputs.ready == 'true'
+        env:
+          CWS_SERVICE_ACCOUNT_JSON: ${{ secrets.CWS_SERVICE_ACCOUNT_JSON }}
+          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+          CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID || vars.CWS_PUBLISHER_ID }}
+          CWS_ITEM_ID: ${{ vars.CWS_ITEM_ID }}
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: node scripts/publish-store.mjs --zip "release/markdown-marp-reader-${VERSION}.zip"
+
+      - name: Store status
+        if: always() && steps.creds.outputs.ready == 'true'
+        env:
+          CWS_SERVICE_ACCOUNT_JSON: ${{ secrets.CWS_SERVICE_ACCOUNT_JSON }}
+          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+          CWS_PUBLISHER_ID: ${{ secrets.CWS_PUBLISHER_ID || vars.CWS_PUBLISHER_ID }}
+          CWS_ITEM_ID: ${{ vars.CWS_ITEM_ID }}
+        run: |
+          set +e
+          {
+            echo '### Chrome Web Store item status'
+            echo '```json'
+            node scripts/publish-store.mjs --status
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY" 2>&1
+          exit 0

@@ -14,6 +14,8 @@
     "validate": "node scripts/validate.mjs",
     "icons": "node scripts/make-icons.mjs",
     "package": "node scripts/package.mjs",
+    "store:publish": "node scripts/publish-store.mjs",
+    "store:status": "node scripts/publish-store.mjs --status",
     "check": "npm run lint && npm run format:check && npm run test:coverage && npm run build && npm run validate",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

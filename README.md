@@ -53,11 +53,15 @@ Manifest V3 extensions (Edge, Brave, Arc, …).
 
 ### From the Chrome Web Store
 
-> **Not published yet.** This section will link to the listing as soon as it is
-> live. Until then, install from GitHub below.
+[**Markdown & Marp Reader on the Chrome Web Store →**](https://chromewebstore.google.com/detail/markdown-marp-reader/noegojfalclfdoieleekopcbeogmkafg)
 
-The store is the easiest option and the only one that updates automatically.
-Open the listing, click **Add to Chrome**, then confirm with **Add extension**.
+1. Open the listing and click **Add to Chrome**.
+2. Confirm with **Add extension**, then pin **Markdown & Marp Reader** to the
+   toolbar via the puzzle-piece icon.
+
+The store is the easiest option and the only one that updates automatically:
+new versions install themselves once Google's review has passed, with no zip to
+download and no folder to keep around.
 
 ### From GitHub
 
@@ -111,6 +115,8 @@ above. Do not load the repository root or `release/` — only `dist/` contains
   that wording is the browser's; nothing is uploaded or copied. The files are
   read locally and stay in the tab.
 - You can also drag a file or a folder anywhere onto the reader window.
+- Typing a `.md` URL into the address bar bypasses the extension — Chrome has no
+  hook for that. See [the FAQ](#can-i-open-a-md-file-from-the-address-bar).
 
 ### Read Markdown
 
@@ -207,6 +213,34 @@ leaves the browser.
 
 Shortcuts are ignored while typing in the file filter.
 
+## FAQ
+
+### Can I open a `.md` file from the address bar?
+
+Not automatically, and no setting inside the extension can change that. Chrome
+gives extensions no way to become the handler for a file type or for the
+`file:` scheme, and it never asks an extension about a page it is loading. So a
+`file:///home/me/notes.md` URL typed into the address bar — or a `.md` file
+double-clicked in your file manager — is always rendered by Chrome itself, as
+its plain-text view.
+
+Remote documents behave the same way: `https://example.com/README.md` is shown
+or downloaded according to what the server sends, and the extension is not
+consulted.
+
+The reader works from its own tab instead, which is one toolbar click away:
+
+- **Open file** (`Ctrl`/`Cmd`+`O`) reads a single document.
+- **Open folder** when the document references images or other local files.
+- Drag a file or folder anywhere onto the reader window.
+
+Making address-bar URLs work would take one of the options described in
+[the developer guide](doc/developer.md#11-design-note-opening-md-from-the-address-bar):
+an `omnibox` keyword, a redirect rule for remote `*.md` URLs, or a native
+helper that owns the `.md` file association. The first two need the extension to
+read files and pages the user never picked, which is exactly what the
+zero-permission design avoids.
+
 ## Troubleshooting
 
 | Problem                                              | Fix                                                                                                 |
@@ -234,7 +268,11 @@ rendered in a sandboxed iframe without script execution.
 
 ## Development
 
-See [doc/developer.md](doc/developer.md) .
+See [doc/developer.md](doc/developer.md). Cutting a `vX.Y.Z` release also
+uploads the zip to the Chrome Web Store and submits it for review
+automatically, once the one-time store credentials exist; the guide's
+_Publishing → Chrome Web Store_ section covers that, and without the credentials
+the release still builds and the zip is uploaded by hand.
 
 Third-party licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
