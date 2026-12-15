@@ -41,8 +41,9 @@ no upload, no account.
   document's headings, Document / Source views (plus Slides for Marp decks),
   auto/light/dark theme, and a notice when a referenced asset is missing from
   the opened folder.
-- **Private by construction** — Manifest V3 with **zero permissions** (not even
-  host permissions), no telemetry, no remote code. The extension itself makes
+- **Private by construction** — Manifest V3 with **no network permissions**
+  (only `file:///*`, used to read a document named in a `?file=` link once you
+  allow file access), no telemetry, no remote code. The extension itself makes
   no network requests; external links and remote images in a document behave
   like any other page you open in Chrome.
 
@@ -115,8 +116,38 @@ above. Do not load the repository root or `release/` — only `dist/` contains
   that wording is the browser's; nothing is uploaded or copied. The files are
   read locally and stay in the tab.
 - You can also drag a file or a folder anywhere onto the reader window.
+- A launcher or script can open a specific file through the `file` query
+  parameter — see [Open from the command line](#open-from-the-command-line).
 - Typing a `.md` URL into the address bar bypasses the extension — Chrome has no
   hook for that. See [the FAQ](#can-i-open-a-md-file-from-the-address-bar).
+
+### Open from the command line
+
+The viewer accepts a `file` query parameter and opens that document as soon as
+it loads. Paths must be absolute; `file://` URLs work too.
+
+1. Open `chrome://extensions`, find the reader, and enable **Allow access to
+   file URLs** on its details page. Without it Chrome blocks reading local
+   files and the viewer shows an error.
+2. Copy the extension ID shown on the same page.
+3. Launch the URL below, replacing the ID and path.
+
+```sh
+# Linux
+google-chrome "chrome-extension://<extension-id>/viewer.html?file=/home/me/slides.md"
+
+# macOS
+open -a "Google Chrome" --args \
+  --app="chrome-extension://<extension-id>/viewer.html?file=/Users/me/slides.md"
+
+# Windows (Command Prompt)
+start chrome "chrome-extension://<extension-id>/viewer.html?file=file:///C:/slides/deck.md"
+```
+
+URL-encode the path (spaces become `%20`). A Marp deck opens directly in
+**Slides** mode. Relative images and other assets are loaded from the file's
+folder on demand, but the file browser still lists only the opened document;
+use **Open folder** to browse a whole tree.
 
 ### Read Markdown
 
@@ -234,12 +265,15 @@ The reader works from its own tab instead, which is one toolbar click away:
 - **Open folder** when the document references images or other local files.
 - Drag a file or folder anywhere onto the reader window.
 
-Making address-bar URLs work would take one of the options described in
+Typing the URL is still out of reach, but a launcher or script can open a
+specific file through the extension with
+[`viewer.html?file=…`](#open-from-the-command-line). Making address-bar URLs
+work automatically would take one of the options described in
 [the developer guide](doc/developer.md#11-design-note-opening-md-from-the-address-bar):
 an `omnibox` keyword, a redirect rule for remote `*.md` URLs, or a native
-helper that owns the `.md` file association. The first two need the extension to
-read files and pages the user never picked, which is exactly what the
-zero-permission design avoids.
+helper that owns the `.md` file association. Those need the extension to inspect
+pages the user never opened in it, which the permission model deliberately
+avoids.
 
 ## Troubleshooting
 
@@ -259,9 +293,12 @@ Files are picked with standard `<input type="file">` controls, the File System
 Access API, or drag-and-drop. They are kept in memory only, referenced through
 short-lived `blob:` URLs, and never written back to disk or sent anywhere — an
 export is the one exception, and it only happens when you pick a format from the
-**Export** menu, which saves a new file through Chrome's normal download. The
-extension requests **zero permissions** and makes no network requests of its
-own.
+**Export** menu, which saves a new file through Chrome's normal download.
+
+The extension requests no API permissions. Its only host permission is
+`file:///*`, which is used solely when a `?file=` link names a document: Chrome
+still requires **Allow access to file URLs** on the extension's details page
+before that read succeeds. The extension makes no network requests of its own.
 
 Markdown is sanitized with DOMPurify before it is displayed, and Marp output is
 rendered in a sandboxed iframe without script execution.

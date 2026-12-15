@@ -1,3 +1,4 @@
+import { parseFileArgument } from '../core/deep-link.js';
 import { analyzeMarkdown } from '../core/detect.js';
 import {
   buildDeckHtml,
@@ -16,7 +17,7 @@ import { FileBundle, pathForFile, pickInitialMarkdown } from '../core/file-bundl
 import { addHeadingIds, renderMarkdown } from '../core/markdown.js';
 import { buildSlideDocument, renderMarp } from '../core/marp.js';
 import { mermaidTheme, renderMermaidBlocks } from '../core/mermaid.js';
-import { isMarkdownPath, resolveResourcePath } from '../core/paths.js';
+import { basename, isMarkdownPath, resolveResourcePath } from '../core/paths.js';
 import { rewriteResourceUrls } from '../core/resources.js';
 import { collectDroppedFiles } from '../ui/drop.js';
 import { ancestorPaths, buildFileTree, fileKind, fileLabel } from '../ui/file-tree.js';
@@ -64,6 +65,7 @@ function init() {
   renderToc();
   updateModeButtons();
   showView('empty');
+  void openLinkedFile();
 }
 
 function cacheElements() {
@@ -241,6 +243,45 @@ function openEntries(entries) {
   showToast(
     'No Markdown files in this selection. Use the file browser on the left to open other files.',
   );
+}
+
+/**
+ * Open the file named by a `?file=` deep link, for example
+ * `chrome-extension://<id>/viewer.html?file=/home/me/slides.md`.
+ * Chrome must be allowed to read local files for the extension. Sibling assets
+ * are resolved lazily through the bundle's base URL instead of being read.
+ */
+async function openLinkedFile() {
+  const value = new URLSearchParams(window.location.search).get('file');
+  if (!value) return;
+
+  const target = parseFileArgument(value);
+  if (!target) {
+    showToast('This link does not point to an absolute file path.', 'error');
+    return;
+  }
+
+  try {
+    const response = await fetch(target.url);
+    if (!response.ok && response.status !== 0) {
+      throw new Error(`The file could not be read (HTTP ${response.status}).`);
+    }
+    const text = await response.text();
+    const file = new File([text], basename(target.path), { type: 'text/markdown' });
+    const bundle = new FileBundle([{ file, path: target.path }]);
+    bundle.setBaseUrl(target.baseUrl);
+
+    state.bundle?.release();
+    state.bundle = bundle;
+    state.expandedDirs.clear();
+    await openDocument(target.path);
+  } catch (error) {
+    console.error(error);
+    showToast(
+      'Could not read that file. Enable "Allow access to file URLs" for this extension, then reopen the link.',
+      'error',
+    );
+  }
 }
 
 /**

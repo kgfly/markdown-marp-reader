@@ -106,7 +106,7 @@ src/
   ui/toc.js                  heading-outline collection and active-heading picking
   viewer/main.js             viewer controller (DOM, keyboard, modes, theme)
   extension/                 static files copied verbatim into dist/
-    manifest.json            Manifest V3, zero permissions
+    manifest.json            Manifest V3, file:// host access for deep links
     viewer.html, viewer.css  full-page viewer UI
 scripts/
   build.mjs                  esbuild bundles + vendor/icon copying, --watch
@@ -379,9 +379,11 @@ version (see above), run `npm run package`, and jump to step 6.
 2. Create a new item and upload `release/markdown-marp-reader-<version>.zip`.
 3. Store listing: name, short description, detailed description, screenshots
    (1280×800 or 640×400), 128×128 icon (already in the package).
-4. Privacy practices: this extension collects no user data and requests no
-   permissions. Declare that clearly; the common rejection is an unexplained
-   permission, and there are none here.
+4. Privacy practices: this extension collects no user data. The only requested
+   permission is the `file:///*` host permission, used to read a document named
+   by a `?file=` deep link (and gated by the user's **Allow access to file
+   URLs** setting). Declare both clearly; the common rejection is an
+   unexplained permission.
 5. Visibility: **Unlisted** is a good default for a personal tool; **Public**
    requires review (usually hours to a few days).
 6. After approval, every later version is uploaded and submitted by
@@ -553,11 +555,17 @@ job names exactly.
 | `invalid_grant` refreshing the access token     | The OAuth consent screen is in **Testing**, so the refresh token expired after 7 days. Publish the app or use a service account. |
 | Store job fails: "pending review"               | A previous submission is still being reviewed. Wait, or run `:cancelSubmission` in the API playground, then re-run.              |
 
-## 10. Security model (why there are no permissions)
+## 10. Security model
 
-- The manifest requests **no** permissions and no host permissions: files come
-  from user gestures (`<input type="file">`, drag-and-drop), not from the
-  filesystem API.
+- The manifest requests **no API permissions**. The single host permission is
+  `file:///*`, and it is only exercised when the page is opened with an explicit
+  `?file=` deep link. Chrome additionally requires the user to enable **Allow
+  access to file URLs**; without it the fetch fails and the viewer shows an
+  error instead of reading anything. All other files come from user gestures
+  (`<input type="file">`, drag-and-drop), not from the filesystem API.
+- A deep link reads the document named in the URL plus the files it explicitly
+  references (images, styles, linked Markdown). It cannot enumerate a folder, so
+  the file browser only lists the opened document.
 - Markdown HTML is sanitized with DOMPurify (scripts, iframes, event handlers
   and inline styles' dangerous URLs are stripped).
 - Marp output is isolated in `<iframe sandbox="allow-same-origin">` **without**
@@ -585,15 +593,22 @@ implementation:
   the user has asked the extension to do something. They are not page-load
   hooks.
 
-Options, if the feature is ever wanted, and what each would cost:
+A related, implemented escape hatch is the `file` query parameter
+(`viewer.html?file=/abs/notes.md`): a launcher or script can open a specific
+document, and the viewer reads it with the `file:///*` host permission. It is
+not an address-bar hook — typing the URL still bypasses the extension — and it
+cannot list a folder. See the README's _Open from the command line_ section.
 
-| Approach                                                           | Handles                              | Cost                                                                                                                                                                                                            |
-| ------------------------------------------------------------------ | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `chrome.omnibox` keyword (`md <path>`)                             | local paths typed in the address bar | Needs `file:///*` host permission **and** the user enabling _Allow access to file URLs_. A fetched `file:` URL yields the Markdown text but no directory listing, so sibling images still need **Open folder**. |
-| `declarativeNetRequest` redirect of `*://*/*.md` to the viewer     | Markdown links on the web            | Host permissions to fetch the document, plus `web_accessible_resources` for the viewer page. Breaks the zero-permission claim, the privacy section and the store listing description.                           |
-| Content script that renders `text/markdown` pages in place         | remote Markdown                      | Host permissions on every site, a second rendering path to keep in sync, and the "Read and change all your data" install warning.                                                                               |
-| Native host / OS file association launching `chrome-extension://…` | true "default app" behaviour         | Installer, code signing, per-OS packaging — out of scope for a zero-install offline extension.                                                                                                                  |
+Options, if automatic address-bar handling is ever wanted, and what each would
+cost:
+
+| Approach                                                           | Handles                              | Cost                                                                                                                                                                       |
+| ------------------------------------------------------------------ | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `chrome.omnibox` keyword (`md <path>`)                             | local paths typed in the address bar | Uses the `file:///*` host permission already present, but still needs _Allow access to file URLs_ and shows the same no-directory-listing limit as the `?file=` deep link. |
+| `declarativeNetRequest` redirect of `*://*/*.md` to the viewer     | Markdown links on the web            | Host permissions to fetch the document, plus `web_accessible_resources` for the viewer page. Adds network permissions the extension does not otherwise need.               |
+| Content script that renders `text/markdown` pages in place         | remote Markdown                      | Host permissions on every site, a second rendering path to keep in sync, and the "Read and change all your data" install warning.                                          |
+| Native host / OS file association launching `chrome-extension://…` | true "default app" behaviour         | Installer, code signing, per-OS packaging — out of scope for a zero-install offline extension.                                                                             |
 
 Anything that changes the permission set must update the manifest, section 10
-(security model) and the README privacy section in the same change, or the
-stated "zero permissions" promise becomes false.
+(security model) and the README privacy section in the same change, so the
+permission claims in the docs stay accurate.

@@ -12,12 +12,12 @@ async function readJson(relative) {
 }
 
 describe('extension manifest', () => {
-  it('is a minimal Manifest V3 extension without host permissions', async () => {
+  it('is a minimal Manifest V3 extension with file-only host access', async () => {
     const manifest = await readJson('src/extension/manifest.json');
     expect(manifest.manifest_version).toBe(3);
     expect(manifest.version).toMatch(/^\d+\.\d+\.\d+$/);
     expect(manifest.permissions ?? []).toEqual([]);
-    expect(manifest.host_permissions ?? []).toEqual([]);
+    expect(manifest.host_permissions ?? []).toEqual(['file:///*']);
     expect(manifest.background.service_worker).toBe('background.js');
     expect(manifest.content_security_policy.extension_pages).toContain(
       "script-src 'self'",
