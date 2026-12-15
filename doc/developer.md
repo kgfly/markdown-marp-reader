@@ -494,7 +494,7 @@ npm run store:publish                # upload + submit what package.json says
 pushes to `main`, with `permissions: contents: read` and per-ref concurrency
 that cancels superseded runs.
 
-Matrix: `ubuntu-latest`, `macos-26`, `windows-latest`, `fail-fast: false`.
+Matrix: `ubuntu-latest`, `macos-latest`, `windows-latest`, `fail-fast: false`.
 On each OS: `npm ci` → `npm run build` → `npm run lint` → `npm run validate` →
 `npm run test:coverage`. Linux additionally runs the Prettier check, the
 coverage floor, the Chrome e2e test, packaging, and uploads the coverage report
@@ -521,7 +521,7 @@ nightly and release builds each use a single `ubuntu-latest` runner.
 Checks are only blocking once branch protection requires them. In the GitHub UI:
 **Settings → Branches → Add branch protection rule** for `main` → **Require
 status checks to pass** → select `Test (ubuntu-latest)`,
-`Test (macos-26)`, and `Test (windows-latest)`.
+`Test (macos-latest)`, and `Test (windows-latest)`.
 
 Or with `gh` (after the checks have run at least once):
 
@@ -529,7 +529,7 @@ Or with `gh` (after the checks have run at least once):
 gh api -X PUT repos/kgfly/markdown-marp-reader/branches/main/protection \
   -F 'required_status_checks[strict]=true' \
   -F 'required_status_checks[contexts][]=Test (ubuntu-latest)' \
-  -F 'required_status_checks[contexts][]=Test (macos-26)' \
+  -F 'required_status_checks[contexts][]=Test (macos-latest)' \
   -F 'required_status_checks[contexts][]=Test (windows-latest)' \
   -F 'enforce_admins=true' \
   -F 'required_pull_request_reviews[required_approving_review_count]=0'
