@@ -494,7 +494,8 @@ npm run store:publish                # upload + submit what package.json says
 pushes to `main`, with `permissions: contents: read` and per-ref concurrency
 that cancels superseded runs.
 
-Matrix: `ubuntu-latest`, `macos-latest`, `windows-latest`, `fail-fast: false`.
+Matrix: `ubuntu-latest`, `windows-latest`, `fail-fast: false`. (macOS hosted
+runners are omitted from the PR gate because they can stay queued indefinitely.)
 On each OS: `npm ci` → `npm run build` → `npm run lint` → `npm run validate` →
 `npm run test:coverage`. Linux additionally runs the Prettier check, the
 coverage floor, the Chrome e2e test, packaging, and uploads the coverage report
@@ -508,7 +509,7 @@ everywhere): `MIN_COVERAGE=80` is compared against
 
 | Workflow      | Trigger                                 | What it does                                                             |
 | ------------- | --------------------------------------- | ------------------------------------------------------------------------ |
-| `pr.yml`      | PRs / pushes to `main`                  | Full gate on 3 OSes; Linux also packages a zip artifact                  |
+| `pr.yml`      | PRs / pushes to `main`                  | Full gate on Linux and Windows; Linux also packages a zip artifact       |
 | `package.yml` | called by `nightly.yml` / `release.yml` | Reusable: `npm run check` → extension zip → artifact                     |
 | `nightly.yml` | 09:00 UTC daily, or manual              | Builds only if `main` moved; publishes dated pre-release, keeps newest 3 |
 | `release.yml` | tag `v*.*.*`, or manual                 | Full check + zip + checksums + build provenance + GitHub Release         |
@@ -520,8 +521,8 @@ nightly and release builds each use a single `ubuntu-latest` runner.
 
 Checks are only blocking once branch protection requires them. In the GitHub UI:
 **Settings → Branches → Add branch protection rule** for `main` → **Require
-status checks to pass** → select `Test (ubuntu-latest)`,
-`Test (macos-latest)`, and `Test (windows-latest)`.
+status checks to pass** → select `Test (ubuntu-latest)` and
+`Test (windows-latest)`.
 
 Or with `gh` (after the checks have run at least once):
 
@@ -529,7 +530,6 @@ Or with `gh` (after the checks have run at least once):
 gh api -X PUT repos/kgfly/markdown-marp-reader/branches/main/protection \
   -F 'required_status_checks[strict]=true' \
   -F 'required_status_checks[contexts][]=Test (ubuntu-latest)' \
-  -F 'required_status_checks[contexts][]=Test (macos-latest)' \
   -F 'required_status_checks[contexts][]=Test (windows-latest)' \
   -F 'enforce_admins=true' \
   -F 'required_pull_request_reviews[required_approving_review_count]=0'

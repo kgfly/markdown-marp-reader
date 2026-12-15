@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-15-intel, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -50,8 +50,8 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      # Formatting is platform-independent - checking it on all three OSes
-      # would just be the same assertion three times (and CRLF line endings
+      # Formatting is platform-independent - checking it on every OS
+      # would just be the same assertion each time (and CRLF line endings
       # can make Prettier noisy on Windows). Check it once, on Linux.
       - name: Format check
         if: runner.os == 'Linux'
