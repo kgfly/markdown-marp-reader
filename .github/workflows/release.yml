@@ -216,23 +216,21 @@ jobs:
     permissions:
       contents: read
     steps:
-      # Check out the released tag so the store script matches the release.
+      # Check out the released tag so package.json matches the release.
       - uses: actions/checkout@v5
         with:
           ref: ${{ needs.meta.outputs.tag }}
 
-      # Older tags predate the store automation; use the script from the
-      # default branch while keeping package.json from the released tag.
-      - name: Ensure store script exists
+      # Store automation lives on the default branch: take the script from
+      # there even when the tag carries an older version, so fixes apply to
+      # re-releases of existing tags.
+      - name: Use latest store script from default branch
         shell: bash
         run: |
           set -euo pipefail
-          if [ ! -f scripts/publish-store.mjs ]; then
-            echo "scripts/publish-store.mjs missing from ${{ needs.meta.outputs.tag }}; taking it from ${{ github.event.repository.default_branch }}"
-            git fetch --depth=1 origin "${{ github.event.repository.default_branch }}"
-            mkdir -p scripts
-            git show "FETCH_HEAD:scripts/publish-store.mjs" > scripts/publish-store.mjs
-          fi
+          git fetch --depth=1 origin "${{ github.event.repository.default_branch }}"
+          mkdir -p scripts
+          git show "FETCH_HEAD:scripts/publish-store.mjs" > scripts/publish-store.mjs
 
       - name: Match package.json to the release tag
         shell: bash

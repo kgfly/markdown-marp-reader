@@ -403,8 +403,9 @@ the setup for that is the next section.
 #### Automated store releases
 
 `release.yml` runs on a `v*.*.*` tag (or a manual dispatch) and, after the
-GitHub Release is created, runs `scripts/publish-store.mjs` against the Chrome
-Web Store API v2:
+GitHub Release is created, runs `scripts/publish-store.mjs` (taken from the
+default branch, so automation fixes apply when re-releasing an older tag)
+against the Chrome Web Store API v2:
 `POST /upload/v2/publishers/<publisher>/items/<item>:upload`, then
 `POST /v2/publishers/<publisher>/items/<item>:publish`. Nightlies run in
 `nightly.yml` and never touch the store. Nothing is uploaded when the CWS
