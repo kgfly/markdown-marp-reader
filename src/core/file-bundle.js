@@ -9,6 +9,7 @@ export class FileBundle {
   #files = new Map();
   #lowerCaseIndex = new Map();
   #objectUrls = new Map();
+  #baseUrl = '';
   #revoked = false;
 
   constructor(files = []) {
@@ -23,6 +24,20 @@ export class FileBundle {
 
   get size() {
     return this.#files.size;
+  }
+
+  get baseUrl() {
+    return this.#baseUrl;
+  }
+
+  /**
+   * Let resources that are not part of the bundle resolve against a directory
+   * URL. Deep links use this to load sibling images and assets straight from
+   * disk instead of reading the whole folder into memory.
+   */
+  setBaseUrl(baseUrl) {
+    this.#baseUrl = typeof baseUrl === 'string' ? baseUrl : '';
+    return this;
   }
 
   add(path, file) {
@@ -41,7 +56,7 @@ export class FileBundle {
   }
 
   has(path) {
-    return Boolean(this.get(path));
+    return Boolean(this.get(path)) || this.#hasBaseResource(path);
   }
 
   get(path) {
@@ -57,8 +72,18 @@ export class FileBundle {
 
   async readText(path) {
     const file = this.get(path);
-    if (!file) throw new Error(`File not found in selection: ${path}`);
-    return file.text();
+    if (file) return file.text();
+
+    const baseUrl = this.#baseResourceUrl(path);
+    if (baseUrl) {
+      const response = await fetch(baseUrl);
+      if (!response.ok && response.status !== 0) {
+        throw new Error(`Could not read ${path} (HTTP ${response.status}).`);
+      }
+      return response.text();
+    }
+
+    throw new Error(`File not found in selection: ${path}`);
   }
 
   /**
@@ -67,7 +92,7 @@ export class FileBundle {
    */
   objectUrl(path) {
     const file = this.get(path);
-    if (!file) return null;
+    if (!file) return this.#hasBaseResource(path) ? this.#baseResourceUrl(path) : null;
     const actualPath = this.#lowerCaseIndex.get(normalizePath(path).toLowerCase());
     if (this.#objectUrls.has(actualPath)) {
       return this.#objectUrls.get(actualPath);
@@ -84,6 +109,18 @@ export class FileBundle {
     }
     this.#objectUrls.clear();
     this.#revoked = true;
+  }
+
+  #hasBaseResource(path) {
+    return Boolean(this.#baseUrl) && Boolean(normalizePath(path));
+  }
+
+  #baseResourceUrl(path) {
+    try {
+      return new URL(normalizePath(path), this.#baseUrl).href;
+    } catch {
+      return null;
+    }
   }
 }
 

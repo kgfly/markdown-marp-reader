@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FileBundle, pathForFile, pickInitialMarkdown } from '../src/core/file-bundle.js';
 import { makeFile } from './helpers.js';
@@ -50,6 +50,38 @@ describe('FileBundle', () => {
     await expect(bundle.readText('missing.md')).rejects.toThrow(
       'File not found in selection: missing.md',
     );
+  });
+
+  it('resolves unbundled resources from a base URL when set', () => {
+    const bundle = new FileBundle([{ path: '/docs/slides.md', file: docs }]);
+    expect(bundle.baseUrl).toBe('');
+    expect(bundle.has('img/a.png')).toBe(false);
+    expect(bundle.objectUrl('img/a.png')).toBeNull();
+
+    bundle.setBaseUrl('file:///docs/');
+    expect(bundle.baseUrl).toBe('file:///docs/');
+    expect(bundle.has('img/a.png')).toBe(true);
+    expect(bundle.objectUrl('img/a.png')).toBe('file:///docs/img/a.png');
+    expect(bundle.objectUrl('/docs/img/a b.png')).toBe('file:///docs/img/a%20b.png');
+    expect(bundle.objectUrl('/docs/slides.md')).toMatch(/^blob:/);
+  });
+
+  it('reads unbundled Markdown through the base URL', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => '# Sibling',
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const bundle = new FileBundle([{ path: '/docs/slides.md', file: docs }]).setBaseUrl(
+        'file:///docs/',
+      );
+      await expect(bundle.readText('notes.md')).resolves.toBe('# Sibling');
+      expect(fetchMock).toHaveBeenCalledWith('file:///docs/notes.md');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('caches object URLs and revokes them once', () => {

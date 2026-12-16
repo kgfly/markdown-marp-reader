@@ -12,12 +12,12 @@ async function readJson(relative) {
 }
 
 describe('extension manifest', () => {
-  it('is a minimal Manifest V3 extension without host permissions', async () => {
+  it('is a minimal Manifest V3 extension with file-only host access', async () => {
     const manifest = await readJson('src/extension/manifest.json');
     expect(manifest.manifest_version).toBe(3);
     expect(manifest.version).toMatch(/^\d+\.\d+\.\d+$/);
     expect(manifest.permissions ?? []).toEqual([]);
-    expect(manifest.host_permissions ?? []).toEqual([]);
+    expect(manifest.host_permissions ?? []).toEqual(['file:///*']);
     expect(manifest.background.service_worker).toBe('background.js');
     expect(manifest.content_security_policy.extension_pages).toContain(
       "script-src 'self'",
@@ -55,6 +55,7 @@ describe('viewer page', () => {
     expect(html).toContain('aria-live="polite"');
     expect(html).toContain('id="drop-open-folder"');
     expect(html).toContain('id="present"');
+    expect(html).toContain('id="new-tab"');
   });
 
   it('has a toggleable file browser with an empty state', async () => {
@@ -66,6 +67,12 @@ describe('viewer page', () => {
     expect(html).toContain('id="browser-open-folder"');
     expect(html).toContain('aria-label="Files in the opened folder"');
     expect(html).not.toMatch(/<aside[^>]*id="sidebar"[^>]*\bhidden\b/);
+  });
+
+  it('keeps outline and file-tree rows from shrinking and clipping text', async () => {
+    const css = await read('src/extension/viewer.css');
+    expect(css).toMatch(/\.toc-link\s*\{[^}]*flex:\s*0 0 auto/s);
+    expect(css).toMatch(/\.tree-item\s*\{[^}]*flex:\s*0 0 auto/s);
   });
 
   it('has an element for every id the viewer controller caches', async () => {
@@ -83,10 +90,11 @@ describe('viewer page', () => {
 });
 
 describe('background service worker', () => {
-  it('reuses the existing viewer tab and opens one on install', async () => {
+  it('opens a new viewer tab on every action click and on install', async () => {
     const script = await read('src/background/background.js');
     expect(script).toContain("getURL('viewer.html')");
-    expect(script).toContain('getContexts');
+    expect(script).not.toContain('getContexts');
+    expect(script).toContain('chrome.tabs.create');
     expect(script).toContain('chrome.action.onClicked');
     expect(script).toContain('onInstalled');
     expect(script).toContain("reason === 'install'");

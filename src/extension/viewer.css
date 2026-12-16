@@ -404,6 +404,7 @@ button[aria-expanded='true'] {
 .toc-link {
   --toc-indent: 0px;
   display: block;
+  flex: 0 0 auto;
   padding: 4px 8px 4px calc(8px + var(--toc-indent));
   border-radius: 6px;
   color: var(--muted);
@@ -511,6 +512,7 @@ button[aria-expanded='true'] {
 
 .tree-group {
   display: flex;
+  flex: 0 0 auto;
   flex-direction: column;
   gap: 2px;
 }
@@ -518,6 +520,7 @@ button[aria-expanded='true'] {
 .tree-item {
   --indent: 0px;
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 6px;
   width: 100%;

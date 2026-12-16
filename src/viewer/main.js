@@ -1,3 +1,4 @@
+import { parseFileArgument } from '../core/deep-link.js';
 import { analyzeMarkdown } from '../core/detect.js';
 import {
   buildDeckHtml,
@@ -16,7 +17,7 @@ import { FileBundle, pathForFile, pickInitialMarkdown } from '../core/file-bundl
 import { addHeadingIds, renderMarkdown } from '../core/markdown.js';
 import { buildSlideDocument, renderMarp } from '../core/marp.js';
 import { mermaidTheme, renderMermaidBlocks } from '../core/mermaid.js';
-import { isMarkdownPath, resolveResourcePath } from '../core/paths.js';
+import { basename, isMarkdownPath, resolveResourcePath } from '../core/paths.js';
 import { rewriteResourceUrls } from '../core/resources.js';
 import { collectDroppedFiles } from '../ui/drop.js';
 import { ancestorPaths, buildFileTree, fileKind, fileLabel } from '../ui/file-tree.js';
@@ -33,8 +34,13 @@ const TOC_ACTIVE_OFFSET = 80;
 const THEME_CYCLE = ['auto', 'light', 'dark'];
 const THEME_LABEL = { auto: 'Theme: auto', light: 'Theme: light', dark: 'Theme: dark' };
 
+const HISTORY_KEY = 'markdownMarpReader';
+const historyBundles = new Map();
+let bundleSerial = 0;
+
 const state = {
   bundle: null,
+  bundleId: '',
   markdownPath: '',
   text: '',
   analysis: null,
@@ -64,12 +70,14 @@ function init() {
   renderToc();
   updateModeButtons();
   showView('empty');
+  void openLinkedFile();
 }
 
 function cacheElements() {
   const ids = [
     'open-file',
     'open-folder',
+    'new-tab',
     'file-input',
     'folder-input',
     'file-list',
@@ -124,6 +132,7 @@ function cacheElements() {
 function bindEvents() {
   el.openFile.addEventListener('click', () => el.fileInput.click());
   el.openFolder.addEventListener('click', chooseFolder);
+  el.newTab?.addEventListener('click', openNewTab);
   el.dropOpenFile?.addEventListener('click', () => el.fileInput.click());
   el.dropOpenFolder?.addEventListener('click', chooseFolder);
   el.browserOpenFolder?.addEventListener('click', chooseFolder);
@@ -195,13 +204,23 @@ function bindEvents() {
     if (state.theme === 'auto') renderDocumentMermaid();
   });
   window.addEventListener('keydown', handleKeydown);
-  window.addEventListener('beforeunload', () => state.bundle?.release());
+  window.addEventListener('popstate', handlePopState);
+  window.addEventListener('beforeunload', () => {
+    state.bundle?.release();
+    for (const bundle of historyBundles.values()) bundle.release();
+    historyBundles.clear();
+  });
   window.addEventListener('dragover', handleDragOver);
   window.addEventListener('dragenter', handleDragEnter);
   window.addEventListener('dragleave', handleDragLeave);
   window.addEventListener('drop', handleDrop);
 
   el.slidesFrame.addEventListener('load', () => syncSlideFrame(false));
+}
+
+function openNewTab() {
+  const url = new URL('viewer.html', window.location.href).href;
+  window.open(url, '_blank', 'noopener');
 }
 
 function chooseFolder() {
@@ -226,13 +245,14 @@ function openEntries(entries) {
     return;
   }
 
-  state.bundle?.release();
+  const hadHistory = Boolean(currentHistoryEntry());
   state.bundle = nextBundle;
+  state.bundleId = registerBundle(nextBundle);
   state.expandedDirs.clear();
 
   const initial = pickInitialMarkdown(nextBundle);
   if (initial) {
-    openDocument(initial);
+    openDocument(initial, { historyMode: hadHistory ? 'push' : 'replace' });
     return;
   }
 
@@ -241,6 +261,85 @@ function openEntries(entries) {
   showToast(
     'No Markdown files in this selection. Use the file browser on the left to open other files.',
   );
+}
+
+function registerBundle(bundle) {
+  bundleSerial += 1;
+  const id = `bundle-${bundleSerial}`;
+  historyBundles.set(id, bundle);
+  return id;
+}
+
+function currentHistoryEntry() {
+  const value = window.history.state;
+  return value && typeof value === 'object' ? (value[HISTORY_KEY] ?? null) : null;
+}
+
+function writeHistoryEntry(mode) {
+  if (mode === 'none' || !state.bundleId || !state.markdownPath) return;
+  const entry = {
+    [HISTORY_KEY]: { bundleId: state.bundleId, path: state.markdownPath },
+  };
+  if (mode === 'replace') window.history.replaceState(entry, '');
+  else window.history.pushState(entry, '');
+}
+
+async function handlePopState(event) {
+  const entry = event.state?.[HISTORY_KEY];
+  if (!entry || !entry.path) return;
+  const bundle = historyBundles.get(entry.bundleId);
+  if (!bundle) {
+    showToast(
+      'That history entry is no longer available. Reopen the file or folder.',
+      'error',
+    );
+    return;
+  }
+  if (state.bundle !== bundle) {
+    state.bundle = bundle;
+    state.bundleId = entry.bundleId;
+    state.expandedDirs.clear();
+  }
+  await openDocument(entry.path, { historyMode: 'none' });
+}
+
+/**
+ * Open the file named by a `?file=` deep link, for example
+ * `chrome-extension://<id>/viewer.html?file=/home/me/slides.md`.
+ * Chrome must be allowed to read local files for the extension. Sibling assets
+ * are resolved lazily through the bundle's base URL instead of being read.
+ */
+async function openLinkedFile() {
+  const value = new URLSearchParams(window.location.search).get('file');
+  if (!value) return;
+
+  const target = parseFileArgument(value);
+  if (!target) {
+    showToast('This link does not point to an absolute file path.', 'error');
+    return;
+  }
+
+  try {
+    const response = await fetch(target.url);
+    if (!response.ok && response.status !== 0) {
+      throw new Error(`The file could not be read (HTTP ${response.status}).`);
+    }
+    const text = await response.text();
+    const file = new File([text], basename(target.path), { type: 'text/markdown' });
+    const bundle = new FileBundle([{ file, path: target.path }]);
+    bundle.setBaseUrl(target.baseUrl);
+
+    state.bundle = bundle;
+    state.bundleId = registerBundle(bundle);
+    state.expandedDirs.clear();
+    await openDocument(target.path, { historyMode: 'replace' });
+  } catch (error) {
+    console.error(error);
+    showToast(
+      'Could not read that file. Enable "Allow access to file URLs" for this extension, then reopen the link.',
+      'error',
+    );
+  }
 }
 
 /**
@@ -275,7 +374,7 @@ function resetDocument() {
   updateNotice();
 }
 
-async function openDocument(path) {
+async function openDocument(path, { historyMode = 'push' } = {}) {
   if (!state.bundle || !path) return;
 
   try {
@@ -305,6 +404,15 @@ async function openDocument(path) {
     el.app.classList.remove('dragging');
     showView(state.mode);
     updateNotice();
+
+    let mode = historyMode;
+    if (mode === 'push') {
+      const current = currentHistoryEntry();
+      if (current && current.bundleId === state.bundleId && current.path === path) {
+        mode = 'replace';
+      }
+    }
+    writeHistoryEntry(mode);
   } catch (error) {
     console.error(error);
     showToast(`Could not open ${path}: ${error.message}`, 'error');
