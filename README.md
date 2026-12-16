@@ -108,7 +108,9 @@ above. Do not load the repository root or `release/` — only `dist/` contains
 
 ### Open a document
 
-- Click the toolbar icon to open the reader.
+- Click the toolbar icon to open the reader (it reuses an existing reader tab).
+- Click **New tab** in the toolbar to open another independent reader tab, each
+  with its own opened file or folder.
 - **Open file** (`Ctrl`/`Cmd`+`O`) reads a single Markdown file.
 - **Open folder** is the best choice when the document references images or
   other local files: the folder becomes the document root and its whole tree

@@ -46,7 +46,8 @@ npm run build
 4. Pin the extension to the toolbar via the puzzle-piece icon.
 
 The toolbar icon opens `viewer.html`; the service worker reuses an existing
-viewer tab when one is open. `dist/` is gitignored build output — never edit it
+viewer tab when one is open. The viewer's **New tab** button opens an additional
+independent `viewer.html` tab. `dist/` is gitignored build output — never edit it
 by hand.
 
 ### 2.3 Verify the setup
@@ -196,7 +197,8 @@ If you change math handling, check `viewer.js` size and re-run
    refresh any open viewer tab.
 
 The toolbar action opens `viewer.html`. The service worker reuses an existing
-viewer tab when one is open.
+viewer tab when one is open. The in-page **New tab** button opens another tab
+for a second independent file/folder.
 
 ### Before opening a pull request
 

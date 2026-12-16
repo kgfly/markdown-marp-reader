@@ -77,6 +77,7 @@ function cacheElements() {
   const ids = [
     'open-file',
     'open-folder',
+    'new-tab',
     'file-input',
     'folder-input',
     'file-list',
@@ -131,6 +132,7 @@ function cacheElements() {
 function bindEvents() {
   el.openFile.addEventListener('click', () => el.fileInput.click());
   el.openFolder.addEventListener('click', chooseFolder);
+  el.newTab?.addEventListener('click', openNewTab);
   el.dropOpenFile?.addEventListener('click', () => el.fileInput.click());
   el.dropOpenFolder?.addEventListener('click', chooseFolder);
   el.browserOpenFolder?.addEventListener('click', chooseFolder);
@@ -214,6 +216,11 @@ function bindEvents() {
   window.addEventListener('drop', handleDrop);
 
   el.slidesFrame.addEventListener('load', () => syncSlideFrame(false));
+}
+
+function openNewTab() {
+  const url = new URL('viewer.html', window.location.href).href;
+  window.open(url, '_blank', 'noopener');
 }
 
 function chooseFolder() {

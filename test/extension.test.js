@@ -55,6 +55,7 @@ describe('viewer page', () => {
     expect(html).toContain('aria-live="polite"');
     expect(html).toContain('id="drop-open-folder"');
     expect(html).toContain('id="present"');
+    expect(html).toContain('id="new-tab"');
   });
 
   it('has a toggleable file browser with an empty state', async () => {
