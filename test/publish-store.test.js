@@ -186,6 +186,19 @@ describe('publishToStore', () => {
     expect(calls[2].url).toContain('/upload/v2/publishers/pub-123/items/');
   });
 
+  it('accepts the SUCCEEDED upload state returned by the store', async () => {
+    mockFetch([
+      ['oauth2.googleapis.com', () => json({ access_token: 'token' })],
+      [':fetchStatus', () => json(statusBody({ published: '0.9.0' }))],
+      [':upload', () => json({ uploadState: 'SUCCEEDED', crxVersion: version })],
+      [':publish', () => json({ state: 'SUBMITTED_FOR_REVIEW' })],
+    ]);
+
+    const result = await publishToStore({ zip: await zipPath() }, ENV);
+
+    expect(result).toMatchObject({ action: 'submitted', state: 'SUBMITTED_FOR_REVIEW' });
+  });
+
   it('stops before uploading on a dry run', async () => {
     const calls = mockFetch([
       ['oauth2.googleapis.com', () => json({ access_token: 'token' })],

@@ -189,13 +189,17 @@ function revisionVersion(revision) {
   return channels.map((channel) => channel.crxVersion).find(Boolean) ?? '';
 }
 
+function uploadSucceeded(state) {
+  return /^(?:UPLOAD_)?(?:SUCCESS|SUCCEED(?:ED)?)$/i.test(state);
+}
+
 /** Uploads are asynchronous; poll until the package is actually stored. */
 async function waitForUpload(name, token, timeoutMs = 120_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const { lastAsyncUploadState } = await fetchStatus(name, token);
-    if (!lastAsyncUploadState || /^(UPLOAD_)?SUCCESS$/.test(lastAsyncUploadState)) return;
-    if (/FAIL/.test(lastAsyncUploadState)) {
+    if (!lastAsyncUploadState || uploadSucceeded(lastAsyncUploadState)) return;
+    if (/FAIL/i.test(lastAsyncUploadState)) {
       throw new StoreError(
         `upload failed (lastAsyncUploadState=${lastAsyncUploadState})`,
       );
@@ -302,8 +306,8 @@ export async function publishToStore(options = {}, env = process.env) {
     contentType: 'application/octet-stream',
   });
   console.log(`Upload state: ${upload.uploadState || 'unknown'}`);
-  if (upload.uploadState && !/SUCCESS/.test(upload.uploadState)) {
-    if (/IN_PROGRESS/.test(upload.uploadState)) await waitForUpload(name, token);
+  if (upload.uploadState && !uploadSucceeded(upload.uploadState)) {
+    if (/IN_PROGRESS/i.test(upload.uploadState)) await waitForUpload(name, token);
     else throw new StoreError(`upload rejected (state ${upload.uploadState})`);
   }
   if (upload.crxVersion && upload.crxVersion !== version) {
