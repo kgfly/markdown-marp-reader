@@ -34,8 +34,13 @@ const TOC_ACTIVE_OFFSET = 80;
 const THEME_CYCLE = ['auto', 'light', 'dark'];
 const THEME_LABEL = { auto: 'Theme: auto', light: 'Theme: light', dark: 'Theme: dark' };
 
+const HISTORY_KEY = 'markdownMarpReader';
+const historyBundles = new Map();
+let bundleSerial = 0;
+
 const state = {
   bundle: null,
+  bundleId: '',
   markdownPath: '',
   text: '',
   analysis: null,
@@ -197,7 +202,12 @@ function bindEvents() {
     if (state.theme === 'auto') renderDocumentMermaid();
   });
   window.addEventListener('keydown', handleKeydown);
-  window.addEventListener('beforeunload', () => state.bundle?.release());
+  window.addEventListener('popstate', handlePopState);
+  window.addEventListener('beforeunload', () => {
+    state.bundle?.release();
+    for (const bundle of historyBundles.values()) bundle.release();
+    historyBundles.clear();
+  });
   window.addEventListener('dragover', handleDragOver);
   window.addEventListener('dragenter', handleDragEnter);
   window.addEventListener('dragleave', handleDragLeave);
@@ -228,13 +238,14 @@ function openEntries(entries) {
     return;
   }
 
-  state.bundle?.release();
+  const hadHistory = Boolean(currentHistoryEntry());
   state.bundle = nextBundle;
+  state.bundleId = registerBundle(nextBundle);
   state.expandedDirs.clear();
 
   const initial = pickInitialMarkdown(nextBundle);
   if (initial) {
-    openDocument(initial);
+    openDocument(initial, { historyMode: hadHistory ? 'push' : 'replace' });
     return;
   }
 
@@ -243,6 +254,46 @@ function openEntries(entries) {
   showToast(
     'No Markdown files in this selection. Use the file browser on the left to open other files.',
   );
+}
+
+function registerBundle(bundle) {
+  bundleSerial += 1;
+  const id = `bundle-${bundleSerial}`;
+  historyBundles.set(id, bundle);
+  return id;
+}
+
+function currentHistoryEntry() {
+  const value = window.history.state;
+  return value && typeof value === 'object' ? (value[HISTORY_KEY] ?? null) : null;
+}
+
+function writeHistoryEntry(mode) {
+  if (mode === 'none' || !state.bundleId || !state.markdownPath) return;
+  const entry = {
+    [HISTORY_KEY]: { bundleId: state.bundleId, path: state.markdownPath },
+  };
+  if (mode === 'replace') window.history.replaceState(entry, '');
+  else window.history.pushState(entry, '');
+}
+
+async function handlePopState(event) {
+  const entry = event.state?.[HISTORY_KEY];
+  if (!entry || !entry.path) return;
+  const bundle = historyBundles.get(entry.bundleId);
+  if (!bundle) {
+    showToast(
+      'That history entry is no longer available. Reopen the file or folder.',
+      'error',
+    );
+    return;
+  }
+  if (state.bundle !== bundle) {
+    state.bundle = bundle;
+    state.bundleId = entry.bundleId;
+    state.expandedDirs.clear();
+  }
+  await openDocument(entry.path, { historyMode: 'none' });
 }
 
 /**
@@ -271,10 +322,10 @@ async function openLinkedFile() {
     const bundle = new FileBundle([{ file, path: target.path }]);
     bundle.setBaseUrl(target.baseUrl);
 
-    state.bundle?.release();
     state.bundle = bundle;
+    state.bundleId = registerBundle(bundle);
     state.expandedDirs.clear();
-    await openDocument(target.path);
+    await openDocument(target.path, { historyMode: 'replace' });
   } catch (error) {
     console.error(error);
     showToast(
@@ -316,7 +367,7 @@ function resetDocument() {
   updateNotice();
 }
 
-async function openDocument(path) {
+async function openDocument(path, { historyMode = 'push' } = {}) {
   if (!state.bundle || !path) return;
 
   try {
@@ -346,6 +397,15 @@ async function openDocument(path) {
     el.app.classList.remove('dragging');
     showView(state.mode);
     updateNotice();
+
+    let mode = historyMode;
+    if (mode === 'push') {
+      const current = currentHistoryEntry();
+      if (current && current.bundleId === state.bundleId && current.path === path) {
+        mode = 'replace';
+      }
+    }
+    writeHistoryEntry(mode);
   } catch (error) {
     console.error(error);
     showToast(`Could not open ${path}: ${error.message}`, 'error');

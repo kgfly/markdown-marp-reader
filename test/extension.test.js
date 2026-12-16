@@ -68,6 +68,12 @@ describe('viewer page', () => {
     expect(html).not.toMatch(/<aside[^>]*id="sidebar"[^>]*\bhidden\b/);
   });
 
+  it('keeps outline and file-tree rows from shrinking and clipping text', async () => {
+    const css = await read('src/extension/viewer.css');
+    expect(css).toMatch(/\.toc-link\s*\{[^}]*flex:\s*0 0 auto/s);
+    expect(css).toMatch(/\.tree-item\s*\{[^}]*flex:\s*0 0 auto/s);
+  });
+
   it('has an element for every id the viewer controller caches', async () => {
     const [main, html] = await Promise.all([
       read('src/viewer/main.js'),
