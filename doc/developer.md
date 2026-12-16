@@ -312,7 +312,11 @@ unzip release/markdown-marp-reader-1.0.0.zip -d ~/markdown-marp-reader
 ### Version bump
 
 `package.json` and `src/extension/manifest.json` must carry the same version;
-`npm run validate` enforces this. Update both, regenerate the lockfile if npm
+`npm run validate` enforces this. Release automation derives the version from
+the release tag and writes it into both files during the build
+(`scripts/set-version.mjs`), so a manual **Release** dispatch does not require
+a matching checked-in version. To keep local builds and nightlies aligned with
+the next release, update both files anyway, regenerate the lockfile if npm
 asks, then:
 
 ```sh
@@ -323,18 +327,19 @@ npm run package -- --skip-build
 ### GitHub Release
 
 `.github/workflows/release.yml` runs when a `vX.Y.Z` tag is pushed (or manually
-via `workflow_dispatch`). It verifies the tag matches `package.json`, then calls
-the shared `package.yml` workflow (full `npm run check` + zip) and publishes the
-zip together with `SHA256SUMS.txt` as a GitHub Release. Release assets also get
-GitHub build-provenance attestations.
+via `workflow_dispatch`). The tag is the source of truth for the version: the
+workflow writes it into `package.json` and the manifest for the build, then
+calls the shared `package.yml` workflow (full `npm run check` + zip) and
+publishes the zip together with `SHA256SUMS.txt` as a GitHub Release. Release
+assets also get GitHub build-provenance attestations.
 
 A manual **Release** run creates the tag when it does not exist yet: leave the
 tag input empty to tag the selected default-branch commit as
-`v<package.json version>` (bump `version` in `package.json` first), or enter a
-matching `vX.Y.Z` tag. The tag is pushed after `npm run check` and packaging
-succeed, so a failed build never leaves a release tag behind. Existing tags are
-never moved; enter an existing tag explicitly to re-release it. The usual path
-is still to push a tag:
+`v<package.json version>`, or enter any `vX.Y.Z` tag to release that version.
+The tag is pushed after `npm run check` and packaging succeed, so a failed
+build never leaves a release tag behind. Existing tags are never moved; enter
+an existing tag explicitly to re-release it. The usual path is still to push a
+tag:
 
 ```sh
 git tag v1.0.0

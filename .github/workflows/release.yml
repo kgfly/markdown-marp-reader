@@ -5,8 +5,11 @@ name: Release
 # everything as a GitHub Release.
 #
 # A manual run can also create the release tag: leave the tag input empty to
-# tag the selected default-branch commit as v<package.json version>. The tag is
-# created only after the build gate passes. Existing tags are never moved.
+# tag the selected default-branch commit as v<package.json version>, or enter a
+# vX.Y.Z tag explicitly. The version is taken from the tag and written into
+# package.json and the extension manifest for the build, so the checked-in
+# version does not have to match the tag. The tag is created only after the
+# build gate passes. Existing tags are never moved.
 #
 # The same zip is then submitted to the Chrome Web Store through the Web Store
 # API v2 (scripts/publish-store.mjs), so a store release needs no manual upload.
@@ -76,8 +79,9 @@ jobs:
             exit 1
           fi
 
+          version="${tag#v}"
+
           if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-            version=$(git show "$tag:package.json" | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version")
             tag_sha=$(git rev-list -n 1 "refs/tags/$tag")
             if [ -z "$INPUT_TAG" ] && [ "$REF_TYPE" != "tag" ] && [ "$tag_sha" != "$GITHUB_SHA" ]; then
               echo "::error::Tag $tag already exists at $tag_sha, not $GITHUB_SHA. Bump package.json or dispatch with that tag explicitly."
@@ -88,11 +92,6 @@ jobs:
             create_tag=false
             echo "Using existing tag $tag ($tag_sha)"
           else
-            version=$(node -p "require('./package.json').version")
-            if [ "$tag" != "v$version" ]; then
-              echo "::error::Tag $tag does not match package.json version $version; refusing to create it"
-              exit 1
-            fi
             if [ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
               echo "::error::Refusing to create $tag from $GITHUB_REF; run from $DEFAULT_BRANCH."
               exit 1
@@ -103,10 +102,6 @@ jobs:
             echo "Tag $tag does not exist; it will be created at $GITHUB_SHA after the build passes"
           fi
 
-          if [ "$tag" != "v$version" ]; then
-            echo "::error::Tag $tag does not match package.json version $version"
-            exit 1
-          fi
           {
             echo "tag=$tag"
             echo "version=$version"
@@ -122,6 +117,7 @@ jobs:
     with:
       version: ${{ needs.meta.outputs.version }}
       ref: ${{ needs.meta.outputs.build_ref }}
+      set_version: true
 
   publish:
     name: Publish GitHub Release
@@ -220,8 +216,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      # Check out the released tag, so package.json carries the released
-      # version (the script refuses an upload whose manifest version differs).
+      # Check out the released tag so the store script matches the release.
       - uses: actions/checkout@v5
         with:
           ref: ${{ needs.meta.outputs.tag }}
@@ -238,6 +233,19 @@ jobs:
             mkdir -p scripts
             git show "FETCH_HEAD:scripts/publish-store.mjs" > scripts/publish-store.mjs
           fi
+
+      - name: Match package.json to the release tag
+        shell: bash
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("node:fs");
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            pkg.version = process.env.VERSION;
+            fs.writeFileSync("package.json", `${JSON.stringify(pkg, null, 2)}\n`);
+          '
 
       - uses: actions/setup-node@v7
         with:
