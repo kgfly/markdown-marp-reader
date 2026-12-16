@@ -45,9 +45,9 @@ npm run build
 3. Click **Load unpacked** and select this repository's `dist/` folder.
 4. Pin the extension to the toolbar via the puzzle-piece icon.
 
-The toolbar icon opens `viewer.html`; the service worker reuses an existing
-viewer tab when one is open. The viewer's **New tab** button opens an additional
-independent `viewer.html` tab. `dist/` is gitignored build output — never edit it
+Each toolbar-icon click opens a new `viewer.html` tab; multiple independent
+reader tabs can stay open at once. The viewer's **New tab** button opens an
+additional `viewer.html` tab. `dist/` is gitignored build output — never edit it
 by hand.
 
 ### 2.3 Verify the setup
@@ -86,7 +86,7 @@ the repo configuration with no further setup.
 
 ```
 src/
-  background/background.js   MV3 service worker: opens/reuses the viewer tab
+  background/background.js   MV3 service worker: opens the viewer tab
   core/                      pure ES modules, no DOM globals needed for most logic
     frontmatter.js           small YAML front-matter parser
     detect.js                title/Marp detection
@@ -196,9 +196,8 @@ If you change math handling, check `viewer.js` size and re-run
 3. After each rebuild, press the reload button on the extension card and
    refresh any open viewer tab.
 
-The toolbar action opens `viewer.html`. The service worker reuses an existing
-viewer tab when one is open. The in-page **New tab** button opens another tab
-for a second independent file/folder.
+The toolbar action opens a new `viewer.html` tab on every click. The in-page
+**New tab** button also opens another tab for an independent file/folder.
 
 ### Before opening a pull request
 

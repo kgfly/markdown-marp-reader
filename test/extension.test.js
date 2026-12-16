@@ -90,10 +90,11 @@ describe('viewer page', () => {
 });
 
 describe('background service worker', () => {
-  it('reuses the existing viewer tab and opens one on install', async () => {
+  it('opens a new viewer tab on every action click and on install', async () => {
     const script = await read('src/background/background.js');
     expect(script).toContain("getURL('viewer.html')");
-    expect(script).toContain('getContexts');
+    expect(script).not.toContain('getContexts');
+    expect(script).toContain('chrome.tabs.create');
     expect(script).toContain('chrome.action.onClicked');
     expect(script).toContain('onInstalled');
     expect(script).toContain("reason === 'install'");
