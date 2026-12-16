@@ -43,6 +43,20 @@ describe('setVersion', () => {
     expect(manifest.manifest_version).toBe(3);
   });
 
+  it('preserves existing JSON formatting', async () => {
+    const root = await makeRoot();
+    const manifestPath = path.join(root, 'src', 'extension', 'manifest.json');
+    await writeFile(
+      manifestPath,
+      `{\n  "manifest_version": 3,\n  "version": "1.0.0",\n  "host_permissions": [\n    "file:///*"\n  ]\n}\n`,
+    );
+
+    await setVersion('1.2.3', root);
+
+    const manifest = await readFile(manifestPath, 'utf8');
+    expect(manifest).toContain('"host_permissions": [\n    "file:///*"\n  ]');
+  });
+
   it('rejects versions that are not X.Y.Z', async () => {
     await expect(setVersion('nightly-20261216')).rejects.toThrow(/X\.Y\.Z/);
     await expect(setVersion('v1.2.3')).rejects.toThrow(/X\.Y\.Z/);

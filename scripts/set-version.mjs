@@ -19,9 +19,19 @@ export async function setVersion(version, root = ROOT) {
 
   for (const relative of TARGETS) {
     const file = path.join(root, relative);
-    const data = JSON.parse(await readFile(file, 'utf8'));
-    data.version = version;
-    await writeFile(file, `${JSON.stringify(data, null, 2)}\n`);
+    const text = await readFile(file, 'utf8');
+    const data = JSON.parse(text);
+    const match = /^(\s*"version"\s*:\s*)"[^"]*"/m.exec(text);
+    let updated = null;
+    if (match) {
+      const candidate = text.replace(match[0], `${match[1]}${JSON.stringify(version)}`);
+      if (JSON.parse(candidate).version === version) updated = candidate;
+    }
+    if (updated === null) {
+      data.version = version;
+      updated = `${JSON.stringify(data, null, 2)}\n`;
+    }
+    await writeFile(file, updated);
   }
 }
 

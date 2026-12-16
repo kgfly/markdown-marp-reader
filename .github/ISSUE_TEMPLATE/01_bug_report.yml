@@ -1,0 +1,76 @@
+name: Bug Report
+description: Report a bug in Markdown & Marp Reader
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: Please kindly search the existing (open/closed) issues before filing issues.
+
+  - type: checkboxes
+    id: duplicate-check
+    attributes:
+      label: Duplicate check
+      options:
+        - label: I have searched existing open and closed issues.
+          required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Extension version
+      description: Shown on the extension card at `chrome://extensions`, or in the release zip filename.
+      placeholder: '1.0.0'
+    validations:
+      required: true
+
+  - type: dropdown
+    id: browser
+    attributes:
+      label: Browser
+      options:
+        - Chrome
+        - Chromium
+        - Edge
+        - other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Linux
+        - macOS
+        - Windows
+        - ChromeOS
+    validations:
+      required: true
+
+  - type: input
+    id: os_version
+    attributes:
+      label: OS version
+      placeholder: 'e.g. Ubuntu 24.04, macOS 15.1, Windows 11 24H2'
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Bug description
+      description: What happened and what did you expect?
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Minimal steps to trigger the bug.
+      placeholder: |
+        1. Load the extension
+        2. Open ...
+        3. ...
+    validations:
+      required: true

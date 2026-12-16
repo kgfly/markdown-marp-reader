@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Markdown & Marp Reader",
   "short_name": "MD Marp Reader",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Preview local Markdown files with images and math, and present Marp slide decks — fully offline.",
   "minimum_chrome_version": "116",
   "offline_enabled": true,
