@@ -46,21 +46,27 @@ describe('viewer history navigation', () => {
     const rootState = window.history.state;
     expect(rootState.markdownMarpReader.path).toBe('scikit-2/README.md');
 
+    const stage = document.getElementById('stage');
+    stage.scrollTop = 420;
     document.querySelector('#doc-view a.internal-link').click();
     await tick();
     await tick();
     expect(document.getElementById('doc-title').textContent).toBe('Lesson One');
+    expect(stage.scrollTop).toBe(0);
     const lessonState = window.history.state;
     expect(lessonState.markdownMarpReader.path).toBe('scikit-2/lessons/01/README.md');
 
+    stage.scrollTop = 180;
     window.dispatchEvent(new PopStateEvent('popstate', { state: rootState }));
     await tick();
     await tick();
     expect(document.getElementById('doc-title').textContent).toBe('Root');
+    expect(stage.scrollTop).toBe(420);
 
     window.dispatchEvent(new PopStateEvent('popstate', { state: lessonState }));
     await tick();
     await tick();
     expect(document.getElementById('doc-title').textContent).toBe('Lesson One');
+    expect(stage.scrollTop).toBe(180);
   });
 });
