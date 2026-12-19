@@ -37,6 +37,8 @@ const THEME_LABEL = { auto: 'Theme: auto', light: 'Theme: light', dark: 'Theme: 
 const HISTORY_KEY = 'markdownMarpReader';
 const historyBundles = new Map();
 let bundleSerial = 0;
+const scrollPositions = new Map();
+let currentDocumentKey = '';
 
 const state = {
   bundle: null,
@@ -342,11 +344,23 @@ async function openLinkedFile() {
   }
 }
 
+function scrollKey(bundleId, path) {
+  return `${bundleId}\u0000${path}`;
+}
+
+function rememberScroll() {
+  if (currentDocumentKey && el.stage) {
+    scrollPositions.set(currentDocumentKey, el.stage.scrollTop);
+  }
+}
+
 /**
  * Clear the current document while keeping the opened file bundle, so a folder
  * without Markdown can still be browsed.
  */
 function resetDocument() {
+  rememberScroll();
+  currentDocumentKey = '';
   state.markdownPath = '';
   state.text = '';
   state.analysis = null;
@@ -367,6 +381,7 @@ function resetDocument() {
   renderToc();
   el.sourceCode.textContent = '';
   el.slidesFrame.removeAttribute('srcdoc');
+  if (el.stage) el.stage.scrollTop = 0;
 
   showView('empty');
   updateModeButtons();
@@ -379,6 +394,8 @@ async function openDocument(path, { historyMode = 'push' } = {}) {
 
   try {
     const text = await state.bundle.readText(path);
+    rememberScroll();
+    currentDocumentKey = scrollKey(state.bundleId, path);
     state.markdownPath = path;
     state.text = text;
     state.analysis = analyzeMarkdown(text, path);
@@ -403,6 +420,10 @@ async function openDocument(path, { historyMode = 'push' } = {}) {
 
     el.app.classList.remove('dragging');
     showView(state.mode);
+    if (el.stage) {
+      el.stage.scrollTop = scrollPositions.get(currentDocumentKey) ?? 0;
+    }
+    scheduleTocSpy();
     updateNotice();
 
     let mode = historyMode;
