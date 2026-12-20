@@ -82,6 +82,10 @@ function cacheElements() {
     'new-tab',
     'file-input',
     'folder-input',
+    'folder-hint',
+    'folder-hint-cancel',
+    'folder-hint-continue',
+    'folder-hint-hide',
     'file-list',
     'file-count',
     'file-filter',
@@ -150,6 +154,12 @@ function bindEvents() {
     const files = Array.from(el.folderInput.files ?? []);
     el.folderInput.value = '';
     if (files.length) openFiles(files);
+  });
+
+  el.folderHintContinue?.addEventListener('click', continueToFolderPicker);
+  el.folderHintCancel?.addEventListener('click', () => el.folderHint.close());
+  el.folderHint?.addEventListener('click', (event) => {
+    if (event.target === el.folderHint) el.folderHint.close();
   });
 
   el.modeDoc.addEventListener('click', () => setMode('doc'));
@@ -225,11 +235,44 @@ function openNewTab() {
   window.open(url, '_blank', 'noopener');
 }
 
+const FOLDER_HINT_KEY = 'mmr-folder-hint-dismissed';
+
 function chooseFolder() {
-  // The File System Access picker asks to "view and copy files", which reads
-  // like the extension copies data. A native directory input opens without
-  // that prompt and this viewer only ever reads the selected files.
+  // Chrome's native directory picker asks "Upload N files to this site?" even
+  // though the viewer only reads locally. Explain the prompt first so it is
+  // not mistaken for an upload. Drag-and-drop skips the picker altogether.
+  if (
+    !el.folderHint ||
+    typeof el.folderHint.showModal !== 'function' ||
+    folderHintDismissed()
+  ) {
+    el.folderInput.click();
+    return;
+  }
+  if (el.folderHintHide) el.folderHintHide.checked = false;
+  el.folderHint.showModal();
+  el.folderHintContinue?.focus();
+}
+
+function continueToFolderPicker() {
+  const hideHint = Boolean(el.folderHintHide?.checked);
+  el.folderHint?.close();
+  if (hideHint) {
+    try {
+      localStorage.setItem(FOLDER_HINT_KEY, '1');
+    } catch {
+      // Storage can be unavailable; the hint is simply shown again next time.
+    }
+  }
   el.folderInput.click();
+}
+
+function folderHintDismissed() {
+  try {
+    return localStorage.getItem(FOLDER_HINT_KEY) === '1';
+  } catch {
+    return false;
+  }
 }
 
 function openFiles(files) {

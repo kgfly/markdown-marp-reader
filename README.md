@@ -116,8 +116,11 @@ above. Do not load the repository root or `release/` — only `dist/` contains
 - **Open folder** is the best choice when the document references images or
   other local files: the folder becomes the document root and its whole tree
   appears in the file browser. Chrome asks **"Upload N files to this site?"** —
-  that wording is the browser's; nothing is uploaded or copied. The files are
-  read locally and stay in the tab.
+  that wording is the browser's and cannot be changed; nothing is uploaded or
+  copied. The files are read locally and stay in the tab. Before opening the
+  folder picker, the reader shows a short explanation (which can be hidden with
+  **Don't show this again**); dragging a folder onto the window skips the
+  prompt altogether.
 - You can also drag a file or a folder anywhere onto the reader window.
 - A launcher or script can open a specific file through the `file` query
   parameter — see [Open from the command line](#open-from-the-command-line).
