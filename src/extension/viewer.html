@@ -221,6 +221,29 @@
       </div>
       <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+      <dialog id="folder-hint" class="folder-hint" aria-labelledby="folder-hint-title">
+        <h2 id="folder-hint-title">Choose a folder</h2>
+        <p>
+          After you pick a folder, Chrome will ask
+          <strong>“Upload N files to this site?”</strong>. That prompt is part of Chrome's
+          folder picker. Nothing is uploaded — this extension only reads the files locally
+          in this tab.
+        </p>
+        <p class="folder-hint__tip">
+          Tip: drag a folder onto this window to skip the prompt entirely.
+        </p>
+        <label class="folder-hint__hide">
+          <input id="folder-hint-hide" type="checkbox" />
+          Don't show this again
+        </label>
+        <div class="folder-hint__actions">
+          <button id="folder-hint-cancel" type="button">Cancel</button>
+          <button id="folder-hint-continue" class="primary" type="button">
+            Continue to folder picker
+          </button>
+        </div>
+      </dialog>
+
       <input
         id="file-input"
         type="file"

@@ -679,6 +679,53 @@ body[data-mode='slides'] .stage {
   color: var(--faint);
 }
 
+/* ------------------------------------------------------------ folder hint */
+
+.folder-hint {
+  width: min(460px, calc(100vw - 32px));
+  padding: 22px 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.folder-hint::backdrop {
+  background: rgb(15 18 24 / 55%);
+}
+
+.folder-hint h2 {
+  margin: 0 0 10px;
+  font-size: 17px;
+}
+
+.folder-hint p {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.folder-hint__tip {
+  font-style: italic;
+}
+
+.folder-hint__hide {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.folder-hint__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
 /* ----------------------------------------------------------------- notice */
 
 .notice {
